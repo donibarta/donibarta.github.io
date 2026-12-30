@@ -2,11 +2,14 @@
  * Motion Klip Live — service worker.
  * - Shell aplikasi (HTML, CSS, JS, ikon, info campaign) disimpan di cache
  *   supaya aplikasi tetap kebuka walau offline.
+ * - Mesin baca screenshot (folder ocr/, ~6 MB) disimpan terpisah saat pertama
+ *   kali dipakai, jadi kunjungan berikutnya nggak ngunduh ulang.
  * - Data sheet TIDAK pernah di-cache di sini: permintaan ke Google Sheet
  *   dibiarkan lewat langsung, dan aplikasi yang nyimpan salinan terakhir
  *   di localStorage serta ngatur kapan data ditarik ulang.
  */
-const VERSION = 'mkl-shell-v1';
+const VERSION = 'mkl-shell-v2';
+const RUNTIME = 'mkl-runtime-v1';
 const SHELL = [
   './',
   './index.html',
@@ -36,7 +39,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== VERSION && k.indexOf('mkl-shell-') === 0).map((k) => caches.delete(k)))
+        Promise.all(
+          keys
+            .filter((k) => (k.indexOf('mkl-shell-') === 0 && k !== VERSION) || (k.indexOf('mkl-runtime-') === 0 && k !== RUNTIME))
+            .map((k) => caches.delete(k))
+        )
       )
       .then(() => self.clients.claim())
   );
@@ -64,6 +71,22 @@ self.addEventListener('fetch', (event) => {
         .catch(() =>
           caches.match('./index.html').then((hit) => hit || caches.match('./'))
         )
+    );
+    return;
+  }
+
+  // Mesin baca screenshot (ocr/): simpan sekali, pakai terus.
+  if (url.pathname.indexOf('/ocr/') !== -1) {
+    event.respondWith(
+      caches.open(RUNTIME).then((cache) =>
+        cache.match(req, { ignoreSearch: true }).then((hit) => {
+          if (hit) return hit;
+          return fetch(req).then((res) => {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          });
+        })
+      )
     );
     return;
   }

@@ -16,12 +16,19 @@ import {
   packCampaigns,
   unpackCampaigns,
   sortByNewest,
+  applyCap,
+  capViews,
+  capTotals,
+  type LinkBag,
   STATUS_LABEL,
   STATUS_ORDER,
 } from './lib/parse'
 import { fmtInt, fmtRupiah, fmtRupiahShort, fmtViewsShort, fmtStamp, fmtPct, parseNumInput } from './lib/format'
 import { type CampaignMeta, metaFrom, emptyMeta } from './lib/meta'
 import { createDetailAcc, type PersonRow, personStatusLabel, personStatusTone } from './lib/detail'
+import { parseAnnouncement } from './lib/discord'
+import { autoPickCampaign, matchCampaigns } from './lib/match'
+import { recognizeScreenshot, OcrFail, type OcrProgress } from './lib/ocr'
 
 // ---------- konfigurasi ----------
 
@@ -29,7 +36,7 @@ const SHEET_ID = '19B-rZS_wt71NF8z6ihnuVrS--V1qaC1ScCvqqw41yl0'
 const TABS = { clipper: 'CLIPPER', ugc: 'UGC', sisa: 'SISA BUDGET' } as const
 const CHUNK = 16000
 const MAX_CHUNKS = 8
-const SNAP_V = 1
+const SNAP_V = 2
 const CACHE_KEY = 'mkl-cache-v1'
 const META_KEY = 'mkl-meta-v1'
 const HINT_KEY = 'mkl-install-hint-v1'
@@ -49,6 +56,7 @@ interface Snapshot {
   ugc: PackedCampaign[]
   det: Record<string, PersonRow[]>
   detU: Record<string, PersonRow[]>
+  lv: Record<string, LinkBag> // views tiap link per campaign (buat batas maks claim)
   warn: string[]
 }
 
@@ -57,6 +65,7 @@ interface Data {
   ugc: Campaign[]
   det: Record<string, PersonRow[]>
   detU: Record<string, PersonRow[]>
+  lv: Record<string, LinkBag>
   warn: string[]
 }
 
@@ -71,6 +80,7 @@ const state = {
   error: null as string | null,
   tab: 'clipper' as TabKey,
   detail: null as string | null,
+  kirim: false,
   q: '',
   sort: 'newest' as SortKey,
   cpmOnly: false,
@@ -100,6 +110,7 @@ const ICON: Record<string, string> = {
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
   inbox:
     '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
 }
@@ -192,6 +203,41 @@ function potensiOf(c: Campaign, meta: CampaignMeta | null): { amount: number; in
   return { amount: (c.viewsKept / 1000) * info.cpm, info }
 }
 
+// ---------- batas maks claim per link ----------
+// Kalau maks claim campaign diketahui, tiap link dihitung min(views link, maks claim).
+// Contoh: maks claim 300.000 views, ada link 400.000 views → dihitung 300.000 views.
+// Kalau maks claim belum diketahui, views dihitung apa adanya.
+
+interface CapInfo {
+  camp: Campaign
+  cap: number | null
+  trimmed: number // views yang dipotong dari link yang lewat batas
+  hit: number // jumlah link yang kena batas
+}
+
+const capMemo = new WeakMap<Campaign, { cap: number; camp: Campaign; trimmed: number; hit: number }>()
+
+function capInfo(c: Campaign): CapInfo {
+  const bag = state.data?.lv?.[c.name]
+  const meta = metaFor(c.name)
+  const cap = meta && meta.maxClaim !== null ? meta.maxClaim : null
+  if (cap === null || !bag) return { camp: c, cap, trimmed: 0, hit: 0 }
+  const memo = capMemo.get(c)
+  if (memo && memo.cap === cap) return { camp: memo.camp, cap, trimmed: memo.trimmed, hit: memo.hit }
+  const camp = applyCap(c, cap, bag)
+  const tot = capTotals(bag, cap)
+  capMemo.set(c, { cap, camp, trimmed: tot.trimmed, hit: tot.hit })
+  return { camp, cap, trimmed: tot.trimmed, hit: tot.hit }
+}
+
+// views satu orang setelah batas maks claim (dari simpanan views per link di PersonRow)
+function personCap(p: PersonRow, cap: number | null): { kept: number; rejected: number; hit: number } {
+  if (!Array.isArray(p[8])) return { kept: p[3], rejected: p[4], hit: 0 }
+  const k = capViews(p[8], cap)
+  const r = capViews(p[9], cap)
+  return { kept: k.sum, rejected: r.sum, hit: k.hit }
+}
+
 // ---------- snapshot & cache ----------
 
 function toData(s: Snapshot): Data {
@@ -200,6 +246,7 @@ function toData(s: Snapshot): Data {
     ugc: unpackCampaigns(s.ugc),
     det: s.det && typeof s.det === 'object' ? s.det : {},
     detU: s.detU && typeof s.detU === 'object' ? s.detU : {},
+    lv: s.lv && typeof s.lv === 'object' ? s.lv : {},
     warn: Array.isArray(s.warn) ? s.warn : [],
   }
 }
@@ -209,7 +256,7 @@ function readCache(): Snapshot | null {
     const raw = localStorage.getItem(CACHE_KEY)
     if (!raw) return null
     const s = JSON.parse(raw)
-    if (!s || s.v !== SNAP_V || !Array.isArray(s.clipper) || !Array.isArray(s.ugc)) return null
+    if (!s || s.v !== SNAP_V || !Array.isArray(s.clipper) || !Array.isArray(s.ugc) || !s.lv || typeof s.lv !== 'object') return null
     return s as Snapshot
   } catch {
     return null
@@ -320,6 +367,7 @@ async function fetchLive(): Promise<Snapshot> {
   }
 
   const clipper = acc.finish()
+  const lv = acc.bags()
   if (clipper.length === 0) throw new Error('sheet kebaca tapi datanya kosong')
   if (truncated) warn.push(`Data CLIPPER kepotong di ${fmtInt(offset)} baris (batas ${MAX_CHUNKS} potongan).`)
   const sisa = await sisaP
@@ -333,6 +381,7 @@ async function fetchLive(): Promise<Snapshot> {
     ugc: ugcRes ? packCampaigns(ugcRes.list) : [],
     det: det.finish(),
     detU: ugcRes ? ugcRes.det : {},
+    lv,
     warn,
   }
 }
@@ -401,8 +450,8 @@ function renderHeader(): void {
 function renderFooter(): void {
   const el = document.getElementById('foot')
   if (!el) return
-  el.innerHTML = `<p><b>Motion Klip Live</b> · baca langsung dari Google Sheet “MotionKlip Submit”. Sheet-nya nggak pernah diubah.</p>
-    <p>Potensi anggaran = views dihitung ÷ 1.000 × CPM · <button type="button" class="mkl-linkbtn" data-act="info">Cara baca angka</button></p>`
+  el.innerHTML = `<p><b>Motion Klip Live</b> · baca dari Google Sheet “MotionKlip Submit” (cuma pas dibuka / Segarkan). Sheet-nya nggak pernah diubah.</p>
+    <p>Potensi anggaran = views dihitung ÷ 1.000 × CPM · tiap link maks maks claim · <button type="button" class="mkl-linkbtn" data-act="info">Cara baca angka</button></p>`
 }
 
 // ---------- status line, banner error, peringatan ----------
@@ -421,8 +470,8 @@ function statusInnerHtml(): string {
   const live = state.origin === 'live'
   return `<div class="mk-statusline">
     <span class="mk-dot ${live ? 'is-live' : 'is-cache'}"></span>
-    <span class="mk-status-text">${live ? 'Langsung dari sheet' : 'Salinan tersimpan'}</span>
-    <span class="mk-status-time">${esc(fmtStamp(state.fetchedAt))} WIB</span>
+    <span class="mk-status-text">${live ? 'Sheet ditarik' : 'Salinan HP · tarikan'} ${esc(fmtStamp(state.fetchedAt))} WIB</span>
+    <span class="mk-status-time">${live ? '· bukan real-time, cuma ditarik pas aplikasi dibuka atau tombol Segarkan ditekan' : '· belum tersambung ulang ke sheet'}</span>
   </div>`
 }
 
@@ -462,7 +511,7 @@ function filteredSorted(tab: TabKey): Campaign[] {
   const out = [...list]
   switch (state.sort) {
     case 'views':
-      out.sort((a, b) => b.viewsKept - a.viewsKept || b.rows - a.rows)
+      out.sort((a, b) => capInfo(b).camp.viewsKept - capInfo(a).camp.viewsKept || b.rows - a.rows)
       break
     case 'people':
       out.sort((a, b) => b.people - a.people || b.rows - a.rows)
@@ -479,7 +528,7 @@ function filteredSorted(tab: TabKey): Campaign[] {
 function sisaBadge(pct: number | null): string {
   if (pct === null) return ''
   const tone = pct <= 0 ? 'is-dead' : pct < 10 ? 'is-low' : pct < 35 ? 'is-mid' : 'is-ok'
-  return `<span class="mk-sisa ${tone}">Sisa ${fmtPct(pct)}%</span>`
+  return `<span class="mk-sisa ${tone}" title="Angka dari tab SISA BUDGET di sheet (tulisan admin), bukan hitungan aplikasi">Sisa ${fmtPct(pct)}% · sheet</span>`
 }
 
 function specHtml(label: string, text: string | null, prefix = ''): string {
@@ -490,16 +539,23 @@ function specHtml(label: string, text: string | null, prefix = ''): string {
 
 function cardHtml(c: Campaign, tab: TabKey): string {
   const meta = tab === 'clipper' ? metaFor(c.name) : null
-  const pot = potensiOf(c, meta)
+  const ci: CapInfo = tab === 'clipper' ? capInfo(c) : { camp: c, cap: null, trimmed: 0, hit: 0 }
+  const cc = ci.camp
+  const pot = potensiOf(cc, meta)
   const cpm = pot ? (pot.info.via === 'tarif' ? `≈ ${fmtRupiah(pot.info.cpm)}` : fmtRupiah(pot.info.cpm)) : null
   const min = meta && meta.minClaim !== null ? fmtInt(meta.minClaim) : null
   const max = meta && meta.maxClaim !== null ? fmtInt(meta.maxClaim) : null
+  const capNote =
+    ci.hit > 0 && ci.cap !== null
+      ? `<span class="mk-capnote is-on">${ic('info', 12)} ${fmtInt(ci.hit)} link lewat batas maks claim, dihitung maks ${fmtInt(ci.cap)} views/link</span>`
+      : ''
   return `<li><button type="button" class="mk-card" data-act="open" data-tab="${tab}" data-name="${esc(c.name)}">
     <span class="mk-card-head"><span class="mk-card-name">${esc(c.name)}</span>${sisaBadge(c.sisaPct)}</span>
     <span class="mk-specs">${specHtml('CPM', cpm)}${specHtml('Min claim', min)}${specHtml('Maks claim', max)}</span>
     <span class="mk-card-stats"><b>${fmtInt(c.people)}</b> orang submit · <b>${fmtInt(c.links)}</b> link</span>
+    ${capNote}
     <span class="mk-card-foot">
-      <span class="mk-card-views">${fmtViewsShort(c.viewsKept)} views</span>
+      <span class="mk-card-views">${fmtViewsShort(cc.viewsKept)} views</span>
       ${pot ? `<span class="mk-card-pot">Potensi <b>${fmtRupiah(pot.amount)}</b></span>` : '<span class="mk-card-pot is-na">CPM belum ada</span>'}
     </span>
   </button></li>`
@@ -519,7 +575,7 @@ function listRegionHtml(tab: TabKey): string {
   }
   return `<div class="mk-countline">${count}</div>
     <ul class="mk-list">${list.map((c) => cardHtml(c, tab)).join('')}</ul>
-    <p class="mkl-list-end">${tab === 'clipper' ? 'CPM, min claim, maks claim diisi dari announcement Discord. Yang “Belum ada” artinya belum ada datanya.' : 'UGC belum punya data CPM/min/maks claim.'}</p>`
+    <p class="mkl-list-end">${tab === 'clipper' ? '<b>Sumber:</b> nama campaign, submitter, link, views, dan “Sisa %” dari sheet (ditarik manual, bukan real-time). CPM, min &amp; maks claim = isian manual dari announcement Discord, bukan dari sheet; “Belum ada” artinya belum ada datanya. Views dihitung: tiap link maks maks claim kalau maks claim-nya udah diisi.' : 'UGC belum punya data CPM/min/maks claim.'}</p>`
 }
 
 function updateListRegion(): void {
@@ -536,7 +592,7 @@ function summaryHtml(tab: TabKey): string {
   let approve = 0
   for (const c of list) {
     rows += c.rows
-    views += c.viewsKept
+    views += tab === 'clipper' ? capInfo(c).camp.viewsKept : c.viewsKept
     approve += c.approve
   }
   if (tab === 'ugc') {
@@ -553,7 +609,7 @@ function summaryHtml(tab: TabKey): string {
   let potTotal = 0
   let withCpm = 0
   for (const c of list) {
-    const p = potensiOf(c, metaFor(c.name))
+    const p = potensiOf(capInfo(c).camp, metaFor(c.name))
     if (p) {
       potTotal += p.amount
       withCpm++
@@ -562,8 +618,8 @@ function summaryHtml(tab: TabKey): string {
   const rest = list.length - withCpm
   const note =
     withCpm === 0
-      ? 'Belum ada campaign yang CPM-nya diketahui, jadi potensi anggaran belum bisa dihitung.'
-      : `Potensi = views dihitung ÷ 1.000 × CPM, totalnya dari ${fmtInt(withCpm)} campaign yang CPM-nya udah ada.${rest > 0 ? ` ${fmtInt(rest)} campaign lain belum ada CPM jadi belum dihitung.` : ''}`
+      ? 'Belum ada campaign yang CPM-nya diketahui (CPM isian manual, bukan dari sheet), jadi potensi anggaran belum bisa dihitung.'
+      : `Potensi = views dihitung ÷ 1.000 × CPM, totalnya dari ${fmtInt(withCpm)} campaign yang CPM-nya udah ada. CPM = isian manual dari announcement Discord, bukan dari sheet, jadi ini perkiraan.${rest > 0 ? ` ${fmtInt(rest)} campaign lain belum ada CPM jadi belum dihitung.` : ''}`
   return `<section class="mk-summary" aria-label="Ringkasan CLIPPER">
     <div class="mk-summary-grid">
       <div><span>Campaign</span><b>${fmtInt(list.length)}</b></div>
@@ -588,6 +644,14 @@ function installCtaHtml(): string {
     </div>
     <button type="button" class="mk-btn mk-btn-primary mkl-install-btn" data-act="install">${ic('download', 16)} Pasang aplikasi</button>
   </div>`
+}
+
+function kirimCtaHtml(): string {
+  return `<button type="button" class="mkl-cta" data-act="kirim-open">
+    <span class="mkl-cta-ic">${ic('inbox', 18)}</span>
+    <span class="mkl-cta-tx"><b>Kirim info campaign</b><span>Upload screenshot atau tempel pengumuman Discord, CPM &amp; min/maks claim-nya kebaca otomatis.</span></span>
+    ${ic('chevron-right', 16)}
+  </button>`
 }
 
 function skeletonHtml(): string {
@@ -624,6 +688,7 @@ function listHtml(): string {
       <button type="button" role="tab" aria-selected="${tab === 'ugc'}" class="mkl-tab${tab === 'ugc' ? ' is-active' : ''}" data-act="switch-tab" data-tab="ugc">UGC <span>${fmtInt(counts.ugc)}</span></button>
     </div>
     ${summaryHtml(tab)}
+    ${kirimCtaHtml()}
     ${installCtaHtml()}
     <label class="mk-search">
       ${ic('search', 16)}
@@ -658,13 +723,15 @@ function statRow(c: Campaign, key: StatusKey): string {
   </div>`
 }
 
-function personMetaText(p: PersonRow): string {
-  const parts = [`${fmtInt(p[1])} kiriman`, `${fmtInt(p[2])} link`, `${fmtViewsShort(p[3])} views`]
-  if (p[4] > 0) parts.push(`${fmtViewsShort(p[4])} ditolak`)
+function personMetaText(p: PersonRow, cap: number | null): string {
+  const pc = personCap(p, cap)
+  const parts = [`${fmtInt(p[1])} kiriman`, `${fmtInt(p[2])} link`, `${fmtViewsShort(pc.kept)} views`]
+  if (pc.hit > 0 && cap !== null) parts.push(`${fmtInt(pc.hit)} link kena batas maks (${fmtInt(cap)}/link)`)
+  if (pc.rejected > 0) parts.push(`${fmtViewsShort(pc.rejected)} ditolak`)
   return parts.join(' · ')
 }
 
-function peoplePanelHtml(c: Campaign, det: Record<string, PersonRow[]>): string {
+function peoplePanelHtml(c: Campaign, det: Record<string, PersonRow[]>, cap: number | null): string {
   const people = det[c.name]
   const head = `<div class="mk-panel-head"><h3>Submitter (${fmtInt(c.people)} orang)</h3><span class="mkl-panel-sub">paling baru di atas</span></div>`
   if (!people) {
@@ -676,11 +743,12 @@ function peoplePanelHtml(c: Campaign, det: Record<string, PersonRow[]>): string 
   const shown = state.showAll ? people : people.slice(0, PEOPLE_PREVIEW)
   const rows = shown
     .map((p, i) => {
-      return `<li class="mkl-person">
+      const hit = cap !== null ? personCap(p, cap).hit : 0
+      return `<li class="mkl-person${hit > 0 ? ' is-capped' : ''}">
         <span class="mkl-num">${i + 1}</span>
         <div class="mkl-person-main">
           <span class="mkl-person-name">${esc(p[0])}</span>
-          <span class="mkl-person-meta">${esc(personMetaText(p))}</span>
+          <span class="mkl-person-meta">${esc(personMetaText(p, cap))}</span>
         </div>
         <span class="mk-tag ${personStatusTone(p[6])}">${esc(personStatusLabel(p[6]))}</span>
       </li>`
@@ -693,7 +761,7 @@ function peoplePanelHtml(c: Campaign, det: Record<string, PersonRow[]>): string 
         : `<button type="button" class="mk-btn mk-btn-outline mkl-more" data-act="more-people">Lihat semua ${fmtInt(people.length)} orang</button>`
       : ''
   return `<section class="mk-panel">${head}
-    <p class="mk-note mkl-people-note">Urut dari yang paling baru submit. Nomor = urutan, tag = status kiriman terakhirnya.</p>
+    <p class="mk-note mkl-people-note">Urut dari yang paling baru submit. Nomor = urutan, tag = status kiriman terakhirnya.${cap !== null ? ` Views tiap orang dihitung maks ${fmtInt(cap)} per link (maks claim); yang kena batas ditandai.` : ''}</p>
     <ol class="mkl-people">${rows}</ol>${more}
   </section>`
 }
@@ -706,6 +774,7 @@ function metaPanelHtml(c: Campaign): string {
   const m = metaFor(c.name) ?? emptyMeta()
   return `<section class="mk-panel">
     <div class="mk-panel-head"><h3>Info campaign</h3><button type="button" class="mk-text-btn" data-act="edit-meta" data-name="${esc(c.name)}">${ic('edit', 14)} Ubah</button></div>
+    <p class="mk-source mk-src-note">Isian manual (dari announcement Discord / diketik sendiri di HP ini), bukan dari sheet. Yang “Belum ada” artinya belum ada datanya, bukan nol.</p>
     <dl class="mk-info-grid">
       <div class="mk-info-item"><dt>CPM</dt>${m.cpm !== null ? `<dd>${esc(fmtRupiah(m.cpm))}</dd>` : '<dd class="is-na">Belum ada</dd>'}</div>
       <div class="mk-info-item"><dt>Tarif</dt>${infoValue(m.tarif)}</div>
@@ -722,18 +791,21 @@ function metaPanelHtml(c: Campaign): string {
 }
 
 function detailHtml(tab: TabKey, name: string): string {
-  const c = campaignList(tab).find((x) => x.name === name)
+  const raw = campaignList(tab).find((x) => x.name === name)
   const back = `<button type="button" class="mk-back" data-act="back">${ic('chevron-left', 18)} Semua campaign</button>`
-  if (!c) {
+  if (!raw) {
     return `<div id="status-slot">${statusSlotHtml()}</div>
       <section class="mk-detail">${back}
         <div class="mk-empty mk-empty-big"><b>Campaign nggak ketemu</b><p>“${esc(name)}” udah nggak ada di data terbaru (mungkin namanya diubah di sheet).</p><div class="mk-empty-actions"><button type="button" class="mk-btn mk-btn-primary" data-act="back">Balik ke daftar campaign</button></div></div>
       </section>`
   }
 
+  const ci: CapInfo = tab === 'clipper' ? capInfo(raw) : { camp: raw, cap: null, trimmed: 0, hit: 0 }
+  const c = ci.camp
+  const meta = tab === 'clipper' ? metaFor(c.name) : null
+
   let potHtml = ''
   if (tab === 'clipper') {
-    const meta = metaFor(c.name)
     const pot = potensiOf(c, meta)
     if (pot) {
       const hint =
@@ -743,20 +815,34 @@ function detailHtml(tab: TabKey, name: string): string {
             ? `Setara tarif ${meta.tarif}.`
             : ''
       potHtml = `<div class="mk-pot-block">
-        <p class="mk-pot-label">Potensi anggaran</p>
+        <p class="mk-pot-label">Potensi anggaran <span class="mk-est">perkiraan</span></p>
         <p class="mk-pot-value">${esc(fmtRupiah(pot.amount))}</p>
         <p class="mk-pot-formula">${esc(fmtInt(c.viewsKept))} views ÷ 1.000 × ${esc(fmtRupiah(pot.info.cpm))} = ${esc(fmtRupiah(pot.amount))}</p>
-        ${hint ? `<p class="mk-pot-hint">${esc(hint)}</p>` : ''}
+        <p class="mk-pot-hint">${hint ? esc(hint) + ' ' : ''}CPM ${esc(fmtRupiah(pot.info.cpm))} = isian manual${meta?.sumber ? ` (${esc(meta.sumber)})` : ''}, bukan angka dari sheet. Ini hitungan perkiraan, bukan saldo budget real-time.</p>
       </div>`
     } else {
       potHtml = `<div class="mk-pot-block is-na">
-        <p class="mk-pot-label">Potensi anggaran</p>
+        <p class="mk-pot-label">Potensi anggaran <span class="mk-est">perkiraan</span></p>
         <p class="mk-pot-value is-na">Belum bisa dihitung</p>
         <p class="mk-pot-formula">Dari ${esc(fmtInt(c.viewsKept))} views dihitung.</p>
-        <p class="mk-pot-hint">CPM (atau tarif paket) campaign ini belum ada. Tekan <b>Ubah</b> di Info campaign buat ngisi angka dari announcement Discord.</p>
+        <p class="mk-pot-hint">CPM (atau tarif paket) campaign ini belum ada. Tekan <b>Ubah</b> di Info campaign atau <b>Kirim info campaign</b> buat ngisi angka dari announcement Discord.</p>
       </div>`
     }
   }
+
+  let capHtml = ''
+  if (tab === 'clipper') {
+    if (ci.cap !== null) {
+      capHtml =
+        ci.hit > 0
+          ? `<p class="mk-capnote is-on">${ic('info', 13)} <span>Tiap link dihitung maks <b>${esc(fmtInt(ci.cap))} views</b> (maks claim). <b>${esc(fmtInt(ci.hit))} link</b> di atas batas dipotong, total <b>${esc(fmtInt(ci.trimmed))} views</b> nggak ikut dihitung.</span></p>`
+          : `<p class="mk-capnote">${ic('info', 13)} <span>Tiap link dihitung maks <b>${esc(fmtInt(ci.cap))} views</b> (maks claim). Belum ada link yang lewat batas.</span></p>`
+    } else {
+      capHtml = `<p class="mk-capnote">${ic('info', 13)} <span>Maks claim campaign ini belum diisi, jadi views dihitung apa adanya (belum dibatasi). Bisa diisi lewat <b>Ubah</b> atau <b>Kirim info campaign</b>.</span></p>`
+    }
+  }
+
+  const sisaSrc = c.sisaPct !== null ? `<p class="mk-source mk-sisa-src">Sisa ${esc(fmtPct(c.sisaPct))}% = angka di tab SISA BUDGET sheet (tulisan admin, bukan hitungan aplikasi).</p>` : ''
 
   const hero = `<section class="mk-hero">
     <div class="mk-hero-top">
@@ -766,6 +852,7 @@ function detailHtml(tab: TabKey, name: string): string {
       </div>
       ${sisaBadge(c.sisaPct)}
     </div>
+    ${sisaSrc}
     ${potHtml}
     <div class="mk-kpis">
       <div class="mk-kpi"><p class="mk-kpi-label">Orang submit</p><p class="mk-kpi-value">${fmtInt(c.people)}</p></div>
@@ -774,10 +861,11 @@ function detailHtml(tab: TabKey, name: string): string {
       <div class="mk-kpi"><p class="mk-kpi-label">Approve</p><p class="mk-kpi-value">${fmtInt(c.approve)}</p></div>
     </div>
     <div class="mk-nilai">
-      <div><span>Views dihitung</span><b>${fmtViewsShort(c.viewsKept)}</b></div>
+      <div><span>Views dihitung${ci.hit > 0 ? ' (setelah batas maks claim)' : ''}</span><b>${fmtViewsShort(c.viewsKept)}</b></div>
       <div><span>Views ditolak</span><b>${fmtViewsShort(c.viewsRejected)}</b></div>
     </div>
-    <p class="mk-hero-note">${tab === 'clipper' ? 'Views dihitung = semua views kiriman yang bukan DITOLAK. Potensi anggaran = views dihitung ÷ 1.000 × CPM.' : 'UGC belum ada data CPM/tarif, jadi potensi anggaran belum dihitung. Views dihitung = semua views kiriman yang bukan DITOLAK.'}</p>
+    ${capHtml}
+    <p class="mk-hero-note">${tab === 'clipper' ? 'Views dihitung = jumlah views semua kiriman yang bukan DITOLAK. Kalau maks claim udah diisi, tiap link dihitung maksimal sebesar maks claim. Potensi = views dihitung ÷ 1.000 × CPM (CPM isian manual, bukan dari sheet).' : 'UGC belum ada data CPM/tarif, jadi potensi anggaran belum dihitung. Views dihitung = semua views kiriman yang bukan DITOLAK.'}</p>
   </section>`
 
   const statPanel = `<section class="mk-panel">
@@ -787,7 +875,265 @@ function detailHtml(tab: TabKey, name: string): string {
   </section>`
 
   return `<div id="status-slot">${statusSlotHtml()}</div>
-    <section class="mk-detail">${back}${hero}${tab === 'clipper' ? metaPanelHtml(c) : ''}${statPanel}${peoplePanelHtml(c, tab === 'clipper' ? state.data?.det ?? {} : state.data?.detU ?? {})}</section>`
+    <section class="mk-detail">${back}${hero}${tab === 'clipper' ? metaPanelHtml(c) : ''}${statPanel}${peoplePanelHtml(c, tab === 'clipper' ? state.data?.det ?? {} : state.data?.detU ?? {}, tab === 'clipper' ? ci.cap : null)}</section>`
+}
+
+// ---------- kirim info campaign (screenshot / tempel teks) ----------
+
+interface KirimBlock {
+  name: string | null
+  meta: Partial<CampaignMeta>
+  filled: string[]
+  raw: string
+  query: string
+  savedTo: string | null
+}
+
+const kirim = {
+  text: '',
+  source: '' as '' | 'screenshot' | 'teks',
+  busy: false,
+  progress: null as OcrProgress | null,
+  preview: '',
+  error: '',
+  note: '',
+  blocks: [] as KirimBlock[],
+}
+
+const OCR_ERR: Record<string, string> = {
+  load: 'Mesin baca gambar belum berhasil dimuat (file OCR gagal diunduh). Cek koneksi internet, terus coba lagi. Sementara itu, tempel teks pengumumannya di kotak "Teks pengumuman" di bawah, nanti dibaca otomatis.',
+  timeout: 'Kebaca gambar kelamaan (lewat 3 menit). Coba screenshot yang lebih kecil (potong bagian pengumumannya aja), atau tempel teksnya di kotak "Teks pengumuman" di bawah.',
+  unsupported: 'Browser atau HP ini nggak dukung mesin baca gambar di dalam aplikasi. Tempel teks pengumumannya di kotak "Teks pengumuman" di bawah, nanti dibaca otomatis.',
+  image: 'Gambar-nya nggak bisa dibuka. Pastikan file-nya JPG atau PNG (bukan HEIC/PDF), atau screenshot ulang terus coba lagi.',
+  engine: 'Gambar belum berhasil dibaca. Coba lagi, atau tempel teks pengumumannya di kotak "Teks pengumuman" di bawah.',
+}
+
+function clipperNames(): string[] {
+  return (state.data?.clipper ?? []).map((c) => c.name)
+}
+
+function resolvePick(query: string, names: string[]): string | null {
+  const q = query.trim()
+  if (!q) return null
+  const lq = q.toLowerCase()
+  const exact = names.find((n) => n.toLowerCase() === lq)
+  if (exact) return exact
+  return autoPickCampaign(q, names) || null
+}
+
+function kirimSugHtml(b: KirimBlock, i: number): string {
+  const q = b.query.trim()
+  if (!q) return ''
+  const names = clipperNames()
+  if (names.some((n) => n.toLowerCase() === q.toLowerCase())) return ''
+  const res = matchCampaigns(q, names, 5, 0.25)
+  if (!res.length) return '<p class="kl-sughint">Nama campaign belum ketemu di daftar. Coba ketik nama lain.</p>'
+  return `<div class="kl-sug" role="listbox" aria-label="Saran campaign">${res
+    .map((r) => `<button type="button" class="kl-sug-item" data-act="kp-use" data-i="${i}" data-name="${esc(r.name)}">${esc(r.name)}</button>`)
+    .join('')}</div>`
+}
+
+function kirimFacts(m: Partial<CampaignMeta>): string[] {
+  const f: string[] = []
+  if (m.cpm !== null && m.cpm !== undefined) f.push(`CPM ${fmtRupiah(m.cpm)}`)
+  if (m.tarif) f.push(`Tarif ${m.tarif}`)
+  if (m.minClaim !== null && m.minClaim !== undefined) f.push(`Min claim ${fmtInt(m.minClaim)} views`)
+  if (m.maxClaim !== null && m.maxClaim !== undefined) f.push(`Maks claim ${fmtInt(m.maxClaim)} views`)
+  if (m.platform) f.push(`Platform ${m.platform}`)
+  if (m.kategori) f.push(`Kategori ${m.kategori}`)
+  if (m.pembayaran) f.push(`Bayar ${m.pembayaran}`)
+  if (m.deadline) f.push(`Deadline ${m.deadline}`)
+  if (m.catatan) f.push(`Catatan ${m.catatan}`)
+  return f
+}
+
+function kirimBlockHtml(b: KirimBlock, i: number): string {
+  const pick = resolvePick(b.query, clipperNames())
+  const facts = kirimFacts(b.meta)
+  const factsHtml = facts.length
+    ? `<div class="kl-facts">${facts.map((f) => `<span class="kl-fact">${esc(f)}</span>`).join('')}</div>`
+    : '<p class="kl-sughint">Belum ada angka yang kebaca dari blok ini.</p>'
+  const rawHtml = b.raw ? `<details class="kl-raw"><summary>Teks yang kebaca</summary><pre>${esc(b.raw)}</pre></details>` : ''
+  const action = b.savedTo
+    ? `<p class="kl-ok">${ic('check', 14)} Tersimpan ke <b>${esc(b.savedTo)}</b>. <button type="button" class="mk-text-btn" data-act="open" data-tab="clipper" data-name="${esc(b.savedTo)}">Lihat campaign</button></p>`
+    : `<label class="kl-label" for="kp-${i}">Masukin ke campaign</label>
+      <input id="kp-${i}" class="mk-input" type="text" data-kirim-pick="${i}" value="${esc(b.query)}" placeholder="Ketik nama campaign…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div id="kp-sug-${i}">${kirimSugHtml(b, i)}</div>
+      <button type="button" id="kp-save-${i}" class="mk-btn mk-btn-primary kl-save" data-act="kp-save" data-i="${i}"${pick ? '' : ' disabled'}>${pick ? `Simpan info ke ${esc(pick)}` : 'Pilih campaign dulu'}</button>`
+  return `<div class="kl-block">
+    <div class="kl-block-head"><b>Info #${i + 1}${b.name ? ` · ${esc(b.name)}` : ''}</b>${b.savedTo ? '<span class="mk-tag is-green">Tersimpan</span>' : ''}</div>
+    ${factsHtml}
+    ${action}
+    ${rawHtml}
+  </div>`
+}
+
+function kirimHtml(): string {
+  if (!state.data) {
+    if (state.loading) return `<div id="status-slot">${statusSlotHtml()}</div>${skeletonHtml()}`
+    return errorStateHtml()
+  }
+  const p = kirim.progress
+  const busy = kirim.busy
+  const progress = busy
+    ? `<div class="kl-progress"><div class="kl-bar"><i style="width:${Math.max(3, Math.min(100, Math.round(p?.pct ?? 4)))}%"></i></div><p class="kl-progtext">${esc(p?.label ?? 'Menyiapkan…')}</p><p class="kl-sughint">Pertama kali dipakai, mesin baca (~5 MB) diunduh dulu. Butuh koneksi internet.</p></div>`
+    : ''
+  const blocks = kirim.blocks
+  return `<div id="status-slot">${statusSlotHtml()}</div>
+  <section class="kl-page">
+    <button type="button" class="mk-back" data-act="kirim-back">${ic('chevron-left', 18)} Semua campaign</button>
+    <h2 class="kl-title">Kirim info campaign</h2>
+    <p class="kl-sub">Upload screenshot pengumuman Discord atau tempel teksnya. Info yang kebaca (CPM, tarif, min &amp; maks claim, dll) disimpan ke campaign di HP ini aja. Nggak ngirim apa-apa ke Discord dan nggak ngubah sheet.</p>
+
+    <section class="mk-panel kl-card">
+      <div class="mk-panel-head"><h3>1 · Screenshot pengumuman</h3></div>
+      ${kirim.preview ? `<div class="kl-preview"><img src="${esc(kirim.preview)}" alt="Pratinjau screenshot"></div>` : ''}
+      <label class="mk-btn mk-btn-primary kl-file${busy ? ' is-busy' : ''}" for="kirim-file">${ic('inbox', 16)} ${busy ? 'Lagi baca gambar…' : kirim.preview ? 'Pilih gambar lain' : 'Pilih screenshot'}<input id="kirim-file" type="file" accept="image/*"${busy ? ' disabled' : ''}></label>
+      ${progress}
+      ${kirim.error ? `<p class="mk-form-error kl-err" role="alert">${ic('alert', 14)} <span>${esc(kirim.error)}</span></p>` : ''}
+      ${kirim.note ? `<p class="kl-hint">${esc(kirim.note)}</p>` : ''}
+    </section>
+
+    <section class="mk-panel kl-card">
+      <div class="mk-panel-head"><h3>2 · Teks pengumuman</h3></div>
+      <p class="kl-sughint">Hasil baca screenshot bakal muncul di sini biar bisa dibenerin kalau ada yang salah. Bisa juga tempel teks pengumuman langsung dari Discord.</p>
+      <textarea id="kirim-text" class="mk-input mk-textarea kl-text" rows="7" placeholder="Tempel teks pengumuman Discord di sini…" spellcheck="false">${esc(kirim.text)}</textarea>
+      <button type="button" class="mk-btn mk-btn-outline kl-parse" data-act="kp-parse">Baca teks ini</button>
+    </section>
+
+    ${blocks.length ? `<section class="mk-panel kl-result"><div class="mk-panel-head"><h3>3 · Hasil (${blocks.length} info)</h3><button type="button" class="mk-text-btn" data-act="kp-clear">Hapus</button></div>${blocks.map((b, i) => kirimBlockHtml(b, i)).join('')}</section>` : ''}
+  </section>`
+}
+
+async function handleScreenshot(file: File | null | undefined): Promise<void> {
+  if (!file || kirim.busy) return
+  if (!/^image\//i.test(file.type || '')) {
+    kirim.error = 'File-nya bukan gambar. Pilih file screenshot (JPG atau PNG).'
+    renderView()
+    return
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    kirim.error = 'Gambar-nya kegedean (maks 25 MB). Coba screenshot ulang atau kecilin dulu.'
+    renderView()
+    return
+  }
+  if (kirim.preview) {
+    try {
+      URL.revokeObjectURL(kirim.preview)
+    } catch {
+      /* abaikan */
+    }
+  }
+  kirim.preview = URL.createObjectURL(file)
+  kirim.busy = true
+  kirim.error = ''
+  kirim.note = ''
+  kirim.blocks = []
+  kirim.progress = { label: 'Menyiapkan gambar…', pct: 4 }
+  renderView()
+  try {
+    const res = await recognizeScreenshot(file, (p) => {
+      kirim.progress = p
+      const bar = document.querySelector('.kl-bar i') as HTMLElement | null
+      const lab = document.querySelector('.kl-progtext')
+      if (bar) bar.style.width = `${Math.max(3, Math.min(100, Math.round(p.pct)))}%`
+      if (lab) lab.textContent = p.label
+    })
+    const text = (res.text || '').replace(/\r\n?/g, '\n').trim()
+    kirim.busy = false
+    kirim.progress = null
+    if (!text) {
+      kirim.error = 'Tulisan di screenshot nggak kebaca. Coba screenshot ulang yang lebih jelas, atau tempel teksnya di kotak "Teks pengumuman" di bawah.'
+      renderView()
+      return
+    }
+    kirim.text = text
+    kirim.source = 'screenshot'
+    applyKirimText(res.confidence)
+  } catch (e) {
+    kirim.busy = false
+    kirim.progress = null
+    const code = e instanceof OcrFail ? e.code : 'engine'
+    kirim.error = OCR_ERR[code] ?? OCR_ERR.engine
+    renderView()
+  }
+}
+
+function applyKirimText(confidence?: number): void {
+  const text = kirim.text.trim()
+  kirim.note = ''
+  kirim.blocks = []
+  if (!text) {
+    kirim.error = 'Kotak teksnya masih kosong. Tempel teks pengumuman atau pilih screenshot dulu.'
+    renderView()
+    return
+  }
+  kirim.error = ''
+  const names = clipperNames()
+  const parsed = parseAnnouncement(text)
+  const useful = parsed.filter((b) => b.name || Object.keys(b.meta).length > 0)
+  if (!useful.length) {
+    kirim.note = 'Belum ada info campaign yang kebaca dari teks itu. Pastikan ada baris kayak "CPM: 6.000", "Minimal claim: 5.000 views", "Maksimal claim: 500.000 views", atau "Campaign: …".'
+    if (confidence !== undefined && confidence < 55) kirim.note += ` Kualitas hasil baca gambar rendah (${Math.round(confidence)}%).`
+    renderView()
+    return
+  }
+  kirim.blocks = useful.map((b) => {
+    const guess = b.name ?? ''
+    const auto = guess ? autoPickCampaign(guess, names) : ''
+    return { name: b.name, meta: b.meta, filled: b.filled, raw: b.raw, query: auto || guess, savedTo: null }
+  })
+  const withMeta = useful.filter((b) => kirimFacts(b.meta).length > 0).length
+  if (withMeta === 0) {
+    kirim.note = 'Nama campaign kebaca, tapi angka CPM/min/maks claim-nya belum ketemu. Bisa diisi manual lewat tombol Ubah di detail campaign.'
+  } else if (confidence !== undefined) {
+    kirim.note = `Dibaca dari screenshot (kualitas ${Math.round(confidence)}%). Cek lagi angkanya, benerin di kotak teks kalau ada yang salah, terus tekan "Baca teks ini".`
+  } else {
+    kirim.note = 'Cek lagi angkanya kalau ada yang salah, benerin di kotak teks, terus tekan "Baca teks ini".'
+  }
+  renderView()
+}
+
+function saveKirimBlock(i: number): void {
+  const b = kirim.blocks[i]
+  if (!b) return
+  const pick = resolvePick(b.query, clipperNames())
+  if (!pick) {
+    kirim.error = 'Nama campaign belum cocok sama daftar. Pilih salah satu saran yang muncul di bawah kotak nama campaign.'
+    renderView()
+    return
+  }
+  const base = metaFor(pick) ?? emptyMeta()
+  const merged: Record<string, unknown> = { ...base }
+  for (const k of Object.keys(b.meta)) {
+    const v = (b.meta as Record<string, unknown>)[k]
+    if (v !== null && v !== undefined && v !== '') merged[k] = v
+  }
+  if (!b.meta.sumber) {
+    merged.sumber = `Announcement Discord · ${kirim.source === 'screenshot' ? 'screenshot' : 'teks tempelan'} ${fmtStamp(Date.now())} WIB`
+  }
+  const old = overrideKey(pick)
+  if (old && old !== pick) delete ovMeta[old]
+  ovMeta[pick] = metaFrom(merged as Partial<CampaignMeta>)
+  saveOverrides()
+  b.savedTo = pick
+  b.query = pick
+  kirim.error = ''
+  renderView()
+  toast(`Info masuk ke ${pick}`)
+}
+
+function updateKirimPick(i: number): void {
+  const b = kirim.blocks[i]
+  if (!b) return
+  const sug = document.getElementById(`kp-sug-${i}`)
+  if (sug) sug.innerHTML = kirimSugHtml(b, i)
+  const btn = document.getElementById(`kp-save-${i}`) as HTMLButtonElement | null
+  if (btn) {
+    const pick = resolvePick(b.query, clipperNames())
+    btn.disabled = !pick
+    btn.textContent = pick ? `Simpan info ke ${pick}` : 'Pilih campaign dulu'
+  }
 }
 
 function errorStateHtml(): string {
@@ -796,6 +1142,7 @@ function errorStateHtml(): string {
 }
 
 function viewHtml(): string {
+  if (state.kirim) return kirimHtml()
   if (state.detail) return detailHtml(state.tab, state.detail)
   if (!state.data && !state.loading) return errorStateHtml()
   return listHtml()
@@ -828,20 +1175,24 @@ const FIELDS: Array<{ id: string; key: keyof CampaignMeta; label: string; num?: 
 ]
 
 function infoSheetHtml(): string {
+  const stamp = state.fetchedAt ? `${fmtStamp(state.fetchedAt)} WIB` : 'belum pernah'
   return `<div class="mkl-sheet" role="dialog" aria-modal="true" aria-label="Cara baca angka">
     <div class="mkl-sheet-head"><h2>Cara baca angka</h2><button type="button" class="mkl-sheet-x" data-act="close-dialog" aria-label="Tutup">${ic('x', 18)}</button></div>
     <div class="mk-info-body">
-      <h4>Sumber data</h4>
-      <p>Semua angka diambil langsung dari Google Sheet <b>MotionKlip Submit</b> (tab CLIPPER, UGC, SISA BUDGET) tiap aplikasi dibuka atau tombol Segarkan ditekan. Aplikasi cuma membaca, nggak pernah mengubah sheet.</p>
+      <h4>Dari sheet (data yang ditarik, bukan real-time)</h4>
+      <p>Nama campaign, jumlah kiriman, link, daftar submitter, status, views, dan angka <b>Sisa %</b> diambil dari Google Sheet <b>MotionKlip Submit</b>. Data cuma ditarik pas aplikasi dibuka atau tombol Segarkan ditekan, nggak ada tarik otomatis di latar belakang. Tarikan terakhir: <b>${esc(stamp)}</b>. Aplikasi cuma membaca, nggak pernah mengubah sheet.</p>
+      <p><b>“Sisa X%”</b> itu tulisan di tab SISA BUDGET dari admin sheet. Aplikasi nggak ngitung persen itu dan nggak tahu saldo rupiahnya, jadi anggap aja catatan manual, bukan budget real-time.</p>
+      <h4>Isian manual (bukan dari sheet)</h4>
+      <p><b>CPM, tarif, min claim, maks claim, platform, kategori, pembayaran, deadline</b> = isian manual dari announcement Discord (diisi lewat tombol Ubah atau halaman Kirim info campaign). Bisa belum lengkap atau ketinggalan dari announcement terbaru. Yang tertulis “Belum ada” artinya belum ada datanya, bukan nol.</p>
       <h4>Ngitungnya gimana</h4>
       <p><b>1 baris = 1 kiriman.</b> Satu kiriman bisa isi beberapa link; jumlah views ditulis dalam kurung setelah link.</p>
-      <p><b>Views dihitung</b> = semua views dari kiriman yang nggak ditolak. Status APPROVE, sudah masuk list PO, sedang ditinjau, dan tanpa status ikut dihitung; DITOLAK nggak.</p>
-      <p><b>Potensi anggaran = views dihitung ÷ 1.000 × CPM.</b> Contoh: 8.996.440 views × CPM Rp6.000 → Rp53.978.640. Kalau CPM belum ada tapi tarif paketnya ada (misal Rp30.000 per 5.000 views), CPM = Rp30.000 ÷ 5 = Rp6.000.</p>
-      <p><b>CPM, min claim, maks claim</b> diisi dari announcement Discord. Yang tertulis “Belum ada” artinya memang belum ada datanya, bukan nol.</p>
+      <p><b>Views dihitung</b> = views dari kiriman yang nggak ditolak. Status APPROVE, sudah masuk list PO, sedang ditinjau, dan tanpa status ikut dihitung; DITOLAK nggak.</p>
+      <p><b>Batas maks claim per link:</b> kalau maks claim campaign udah diisi, tiap link dihitung paling besar sebesar maks claim. Contoh: maks claim 300.000 views tapi ada link 400.000 views → dihitung 300.000 views. Link yang lewat batas ditandai di daftar submitter. Kalau maks claim belum diisi, views dihitung apa adanya.</p>
+      <p><b>Potensi anggaran = views dihitung ÷ 1.000 × CPM.</b> Ini perkiraan dari views × CPM manual, bukan sisa budget di sheet. Contoh: 8.996.440 views × CPM Rp6.000 → Rp53.978.640. Kalau CPM belum ada tapi tarif paketnya ada (misal Rp30.000 per 5.000 views), CPM = Rp30.000 ÷ 5 = Rp6.000.</p>
       <h4>Offline &amp; data tersimpan</h4>
-      <p>Data terakhir disimpan di HP, jadi aplikasi tetap kebuka walau nggak ada internet. Waktu online, data diambil ulang pas aplikasi dibuka (nggak ada tarik data otomatis di latar belakang).</p>
-      <h4>Isian info campaign</h4>
-      <p>Tombol Ubah di detail campaign nyimpen isian di HP ini aja, nggak mengubah sheet.</p>
+      <p>Data terakhir disimpan di HP, jadi aplikasi tetap kebuka walau nggak ada internet. Waktu online, data diambil ulang pas aplikasi dibuka (minimal 45 detik sejak percobaan terakhir).</p>
+      <h4>Kirim info campaign</h4>
+      <p>Screenshot atau teks pengumuman Discord dibaca di HP ini, terus info campaign-nya disimpan di HP ini juga. Nggak ngirim apa-apa ke Discord dan nggak mengubah sheet.</p>
     </div>
   </div>`
 }
@@ -1058,7 +1409,12 @@ function readRoute(): void {
   const i = h.indexOf('/')
   const tabRaw = i === -1 ? h : h.slice(0, i)
   const nameRaw = i === -1 ? '' : h.slice(i + 1)
-  state.tab = tabRaw === 'ugc' ? 'ugc' : 'clipper'
+  state.kirim = tabRaw === 'kirim'
+  state.tab = tabRaw === 'ugc' ? 'ugc' : tabRaw === 'clipper' ? 'clipper' : state.tab
+  if (state.kirim) {
+    state.detail = null
+    return
+  }
   let name: string | null = null
   if (nameRaw) {
     try {
@@ -1186,6 +1542,36 @@ function onClick(e: MouseEvent): void {
     case 'close-dialog':
       closeDialog()
       break
+    case 'kirim-open':
+      location.hash = '#/kirim'
+      break
+    case 'kirim-back':
+      navigate(state.tab, null)
+      break
+    case 'kp-parse':
+      applyKirimText()
+      break
+    case 'kp-use': {
+      const i = Number(t.dataset.i)
+      const b = kirim.blocks[i]
+      if (b && t.dataset.name) {
+        b.query = t.dataset.name
+        renderView()
+        const inp = document.getElementById(`kp-${i}`) as HTMLInputElement | null
+        if (inp) inp.focus()
+      }
+      break
+    }
+    case 'kp-save':
+      saveKirimBlock(Number(t.dataset.i))
+      break
+    case 'kp-clear':
+      kirim.blocks = []
+      kirim.text = ''
+      kirim.note = ''
+      kirim.error = ''
+      renderView()
+      break
     case 'reset-meta': {
       const d = state.dialog
       if (d && d.kind === 'edit') {
@@ -1205,6 +1591,19 @@ function onClick(e: MouseEvent): void {
 
 function onInput(e: Event): void {
   const t = e.target as HTMLInputElement | null
+  if (t && t.id === 'kirim-text') {
+    kirim.text = t.value
+    return
+  }
+  if (t && t.dataset && t.dataset.kirimPick !== undefined) {
+    const i = Number(t.dataset.kirimPick)
+    const b = kirim.blocks[i]
+    if (b) {
+      b.query = t.value
+      updateKirimPick(i)
+    }
+    return
+  }
   if (t && t.id === 'q') {
     state.q = t.value
     updateListRegion()
@@ -1225,9 +1624,19 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === 'Escape' && state.dialog) closeDialog()
 }
 
+function onChange(e: Event): void {
+  const t = e.target as HTMLInputElement | null
+  if (t && t.id === 'kirim-file') {
+    const f = t.files && t.files[0] ? t.files[0] : null
+    t.value = ''
+    void handleScreenshot(f)
+  }
+}
+
 function bindEvents(): void {
   document.addEventListener('click', onClick)
   document.addEventListener('input', onInput)
+  document.addEventListener('change', onChange)
   document.addEventListener('submit', onSubmit)
   document.addEventListener('keydown', onKey)
   window.addEventListener('hashchange', onRoute)

@@ -7,8 +7,10 @@
 
 import { parseLinksCell, normalizeStatus, type RawRow } from './parse'
 
-// [nama tampil, kiriman, link, views dihitung, views ditolak, baris terakhir, status terakhir, jumlah approve]
-export type PersonRow = [string, number, number, number, number, number, string, number]
+// [nama tampil, kiriman, link, views dihitung, views ditolak, baris terakhir, status terakhir, jumlah approve,
+//  views tiap link yang dihitung (bukan ditolak), views tiap link yang ditolak]
+// Dua array terakhir dipakai buat batas maks claim: tiap link dihitung min(views, maks claim).
+export type PersonRow = [string, number, number, number, number, number, string, number, number[], number[]]
 
 export interface DetailAcc {
   add(rr: RawRow): void
@@ -78,7 +80,7 @@ export function createDetailAcc(): DetailAcc {
       }
       let p = people.get(key)
       if (!p) {
-        p = [display, 0, 0, 0, 0, rr.idx, 'O', 0]
+        p = [display, 0, 0, 0, 0, rr.idx, 'O', 0, [], []]
         people.set(key, p)
       }
       const { links, extraViews } = parseLinksCell(rr.linkCell)
@@ -88,8 +90,15 @@ export function createDetailAcc(): DetailAcc {
 
       p[1] += 1 // kiriman
       p[2] += links.length // link
-      if (code === 'R') p[4] += views // ditolak
-      else p[3] += views // dihitung
+      if (code === 'R') {
+        p[4] += views // ditolak
+        for (const l of links) if (l.views > 0) p[9].push(l.views)
+        if (extraViews > 0) p[9].push(extraViews)
+      } else {
+        p[3] += views // dihitung
+        for (const l of links) if (l.views > 0) p[8].push(l.views)
+        if (extraViews > 0) p[8].push(extraViews)
+      }
       if (rr.idx >= p[5]) {
         p[5] = rr.idx
         p[6] = code // status kiriman paling baru

@@ -6,7 +6,12 @@
 // - Tiap link punya jumlah views sendiri (angka dalam kurung setelah link).
 // - Total views satu campaign = jumlah views semua link dari kiriman yang TIDAK ditolak.
 // - Status DITOLAK tidak dihitung; status lain (APPROVE, SEDANG DITINJAU, SUDAH MASUK LIST PO, kosong) dihitung.
-// - Potensi anggaran = total views (tidak ditolak) ÷ 1.000 × CPM.
+// - BATAS MAKS CLAIM (permintaan Doni, 30 Des 2026): kalau maks claim campaign diketahui,
+//   tiap link dihitung paling besar sebesar maks claim. Contoh: maks claim 300.000 views,
+//   link dengan 400.000 views dihitung 300.000 views. Kalau maks claim belum diketahui,
+//   views dihitung apa adanya. Karena itu views per link disimpan (LinkBag) dan batasnya
+//   diterapkan saat ditampilkan, supaya bisa dihitung ulang tiap info campaign berubah.
+// - Potensi anggaran = total views (tidak ditolak, setelah batas maks claim) ÷ 1.000 × CPM.
 
 export type StatusKey = 'APPROVE' | 'SEDANG DITINJAU' | 'DITOLAK' | 'SUDAH MASUK LIST PO' | 'LAINNYA'
 
@@ -52,8 +57,80 @@ export const STATUS_LABEL: Record<StatusKey, string> = {
   LAINNYA: 'Tanpa status',
 }
 
-export const SNAPSHOT_VERSION = 2
-export const CACHE_VERSION = 2
+export const SNAPSHOT_VERSION = 3
+export const CACHE_VERSION = 3
+
+// ---------- views per link (buat batas maks claim) ----------
+// Urutan ember: 0 APPROVE, 1 SUDAH MASUK LIST PO, 2 SEDANG DITINJAU, 3 LAINNYA, 4 DITOLAK.
+export type LinkBag = number[][]
+
+export function emptyBag(): LinkBag {
+  return [[], [], [], [], []]
+}
+
+function bagIndex(status: StatusKey): number {
+  if (status === 'APPROVE') return 0
+  if (status === 'SUDAH MASUK LIST PO') return 1
+  if (status === 'SEDANG DITINJAU') return 2
+  if (status === 'DITOLAK') return 4
+  return 3
+}
+
+export interface CapSum {
+  sum: number // jumlah views setelah dibatasi
+  trimmed: number // views yang dipotong karena lewat batas
+  hit: number // jumlah link yang kena batas
+}
+
+/** Jumlahkan views dengan aturan tiap link maksimal `cap` views (cap null = apa adanya). */
+export function capViews(views: number[] | undefined, cap: number | null): CapSum {
+  const out: CapSum = { sum: 0, trimmed: 0, hit: 0 }
+  if (!views) return out
+  for (const v of views) {
+    if (cap !== null && v > cap) {
+      out.sum += cap
+      out.trimmed += v - cap
+      out.hit += 1
+    } else {
+      out.sum += v
+    }
+  }
+  return out
+}
+
+/** Terapkan batas maks claim ke satu campaign: tiap link dihitung min(views link, maks claim). */
+export function applyCap(c: Campaign, cap: number | null, bag: LinkBag | undefined): Campaign {
+  if (cap === null || !bag) return c
+  const a = capViews(bag[0], cap)
+  const l = capViews(bag[1], cap)
+  const t = capViews(bag[2], cap)
+  const o = capViews(bag[3], cap)
+  const r = capViews(bag[4], cap)
+  const kept = a.sum + l.sum + t.sum + o.sum
+  return {
+    ...c,
+    viewsApprove: a.sum,
+    viewsListPo: l.sum,
+    viewsReview: t.sum,
+    viewsOther: o.sum,
+    viewsRejected: r.sum,
+    viewsAll: kept + r.sum,
+    viewsKept: kept,
+  }
+}
+
+/** Total views yang dihitung (bukan ditolak) setelah batas maks claim + berapa yang dipotong. */
+export function capTotals(bag: LinkBag | undefined, cap: number | null): CapSum {
+  const out: CapSum = { sum: 0, trimmed: 0, hit: 0 }
+  if (!bag || cap === null) return out
+  for (let i = 0; i < 4; i++) {
+    const x = capViews(bag[i], cap)
+    out.sum += x.sum
+    out.trimmed += x.trimmed
+    out.hit += x.hit
+  }
+  return out
+}
 
 // ---------- CSV ----------
 
@@ -185,6 +262,7 @@ function personKey(name: string): string {
 interface Bucket {
   campaign: Campaign
   people: Set<string>
+  bag: LinkBag // views tiap link per ember status (buat batas maks claim)
 }
 
 function emptyCampaign(name: string): Campaign {
@@ -276,6 +354,8 @@ export function countCsvRecords(text: string): number {
 export interface ReportAcc {
   add(rr: RawRow): void
   finish(): Campaign[]
+  /** Views tiap link per campaign, per ember status (buat hitung ulang batas maks claim). */
+  bags(): Record<string, LinkBag>
 }
 
 export function createReportAcc(): ReportAcc {
@@ -291,13 +371,17 @@ export function createReportAcc(): ReportAcc {
 
     let bucket = map.get(name)
     if (!bucket) {
-      bucket = { campaign: emptyCampaign(name), people: new Set<string>() }
+      bucket = { campaign: emptyCampaign(name), people: new Set<string>(), bag: emptyBag() }
       map.set(name, bucket)
     }
     const c = bucket.campaign
     c.rows += 1
     c.links += links.length
     c.viewsAll += views
+    // simpan views tiap link (yang > 0 aja) buat batas maks claim
+    const bagArr = bucket.bag[bagIndex(status)]
+    for (const l of links) if (l.views > 0) bagArr.push(l.views)
+    if (extraViews > 0) bagArr.push(extraViews)
     if (rr.idx > c.lastRow) c.lastRow = rr.idx
     if (status === 'APPROVE') {
       c.approve += 1
@@ -326,6 +410,11 @@ export function createReportAcc(): ReportAcc {
         c.viewsKept = c.viewsAll - c.viewsRejected
         out.push(c)
       }
+      return out
+    },
+    bags() {
+      const out: Record<string, LinkBag> = {}
+      for (const [name, b] of map) out[name] = b.bag
       return out
     },
   }
