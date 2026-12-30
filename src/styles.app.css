@@ -1,0 +1,585 @@
+/* ==========================================================================
+   Motion Klip Live — PWA. Tambahan di atas styles.base.css (token mk-*).
+   Bagian: variabel tema → header app → tab → CTA pasang → submitter → footer
+           → sheet/dialog → toast → splash → gerak dikurangi.
+   ========================================================================== */
+
+/* ---------- variabel tema (diisi host di Space, di sini didefinisikan sendiri) ---------- */
+
+:root {
+  --space-bg: #f1f5f4;
+  --space-surface: #ffffff;
+  --space-text: #10201d;
+  --space-text-muted: #5c706c;
+  --space-border: #dde7e5;
+  --space-safe-top: env(safe-area-inset-top, 0px);
+  --space-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --space-safe-left: env(safe-area-inset-left, 0px);
+  --space-safe-right: env(safe-area-inset-right, 0px);
+}
+
+html.dark {
+  --space-bg: #0c1513;
+  --space-surface: #131f1c;
+  --space-text: #e7f0ee;
+  --space-text-muted: #9ab0ab;
+  --space-border: #263733;
+}
+
+html {
+  background: var(--space-bg);
+  color-scheme: light dark;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.mk-main {
+  padding-bottom: 14px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- header aplikasi ---------- */
+
+.mkl-top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding-top: var(--space-safe-top);
+  background: linear-gradient(140deg, #118c75 0%, #0c6c5d 52%, #0a564b 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 12px rgba(4, 36, 31, 0.22);
+}
+
+.mkl-top-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 9px 14px 10px;
+}
+
+.mkl-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 12px;
+}
+
+.mkl-brand:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.mkl-mark {
+  flex: none;
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.mkl-brand-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.mkl-brand-txt b {
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.mkl-brand-txt i {
+  font-style: normal;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+.mkl-brand-txt small {
+  margin-top: 1px;
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mkl-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.mkl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.mkl-icon-btn:active {
+  background: rgba(255, 255, 255, 0.28);
+  transform: scale(0.96);
+}
+
+.mkl-icon-btn:disabled {
+  opacity: 0.75;
+}
+
+.mkl-icon-btn.is-busy svg {
+  animation: mkl-spin 0.9s linear infinite;
+}
+
+@keyframes mkl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- tab CLIPPER / UGC ---------- */
+
+.mkl-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 4px;
+  border: 1px solid var(--space-border);
+  border-radius: 999px;
+  background: var(--mk-tint);
+}
+
+.mkl-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--space-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.mkl-tab span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--space-border);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mkl-tab.is-active {
+  background: var(--space-surface);
+  color: var(--space-text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.mkl-tab.is-active span {
+  background: var(--mk-accent-soft);
+  color: var(--mk-accent-ink);
+}
+
+.mkl-list-end {
+  margin: 12px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--space-text-muted);
+}
+
+/* ---------- kartu ajakan pasang aplikasi ---------- */
+
+.mkl-install {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(13, 122, 102, 0.28);
+  border-radius: 18px;
+  background: var(--space-surface);
+  box-shadow: var(--mk-shadow);
+}
+
+.mkl-install-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mkl-install-top img {
+  flex: none;
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.mkl-install-txt {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mkl-install-txt b {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mkl-install-txt span {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--space-text-muted);
+}
+
+.mkl-install-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mk-tint);
+  color: var(--space-text-muted);
+  cursor: pointer;
+}
+
+.mkl-install-btn {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 10px;
+}
+
+/* ---------- daftar submitter (bernomor) ---------- */
+
+.mkl-panel-sub {
+  flex: none;
+  font-size: 11px;
+  color: var(--space-text-muted);
+}
+
+.mkl-people-note {
+  margin-top: 0;
+  margin-bottom: 4px;
+  color: var(--space-text-muted);
+}
+
+.mkl-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mkl-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--space-border);
+}
+
+.mkl-person:last-child {
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+.mkl-num {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--mk-tint);
+  color: var(--space-text-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.mkl-person-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mkl-person-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.mkl-person-meta {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--space-text-muted);
+}
+
+.mkl-person .mk-tag {
+  flex: none;
+}
+
+.mkl-more {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* ---------- footer ---------- */
+
+.mkl-foot {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 calc(16px + var(--space-safe-right)) calc(26px + var(--space-safe-bottom)) calc(16px + var(--space-safe-left));
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--space-text-muted);
+}
+
+.mkl-foot p {
+  margin: 0 0 4px;
+}
+
+.mkl-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mk-accent-ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* ---------- sheet / dialog bawah ---------- */
+
+.mkl-overlay {
+  display: none;
+}
+
+.mkl-overlay.is-open {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(6, 20, 18, 0.52);
+}
+
+.mkl-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  padding: 16px 16px calc(18px + var(--space-safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px 22px 0 0;
+  background: var(--space-surface);
+  color: var(--space-text);
+  box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.28);
+  animation: mkl-up 0.18s ease-out;
+}
+
+@media (min-width: 640px) {
+  .mkl-overlay.is-open {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .mkl-sheet {
+    padding-bottom: 18px;
+    border-radius: 22px;
+  }
+}
+
+@keyframes mkl-up {
+  from {
+    opacity: 0.6;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mkl-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mkl-sheet-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mkl-sheet-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mk-tint);
+  color: var(--space-text);
+  cursor: pointer;
+}
+
+.mkl-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.mkl-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 4px;
+  padding-left: 20px;
+  color: var(--space-text-muted);
+}
+
+.mkl-steps b {
+  color: var(--space-text);
+}
+
+html.mkl-lock,
+html.mkl-lock body {
+  overflow: hidden;
+}
+
+/* ---------- toast ---------- */
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + var(--space-safe-bottom));
+  z-index: 60;
+  max-width: calc(100% - 32px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #10201d;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 20px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#toast.is-show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+html.dark #toast {
+  background: #e7f0ee;
+  color: #10201d;
+}
+
+/* ---------- splash sebelum app siap ---------- */
+
+.mkl-boot {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(155deg, #118c75 0%, #0c6c5d 50%, #0a564b 100%);
+  color: #ffffff;
+}
+
+.mkl-boot img {
+  display: block;
+  width: 84px;
+  height: 84px;
+  border-radius: 22px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+}
+
+.mkl-boot b {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.mkl-boot span {
+  font-size: 12.5px;
+  opacity: 0.82;
+}
+
+body.mkl-booting {
+  background: #0c6c5d;
+}
+
+/* ---------- gerak dikurangi ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .mkl-sheet,
+  .mkl-icon-btn.is-busy svg {
+    animation: none;
+  }
+
+  .mk-card,
+  .mk-btn,
+  .mkl-icon-btn,
+  #toast {
+    transition: none;
+  }
+}

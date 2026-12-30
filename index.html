@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Motion Klip Live</title>
+  <meta name="description" content="Pantau campaign Motion Klip langsung dari sheet submit: CPM, min &amp; maks claim, submitter, dan potensi anggaran.">
+  <meta name="theme-color" content="#0f7d69">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Motion Klip">
+  <meta name="application-name" content="Motion Klip">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="mkl-booting">
+  <div id="app" class="mk-root">
+    <div class="mkl-boot" id="boot">
+      <img src="./icons/icon-192.png" alt="" width="84" height="84">
+      <b>Motion Klip Live</b>
+      <span>Memuat data campaign…</span>
+    </div>
+  </div>
+  <div id="overlay"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>
+    <p style="padding:24px;font-family:sans-serif">Motion Klip Live butuh JavaScript. Aktifkan dulu di browser ini, terus muat ulang halamannya.</p>
+  </noscript>
+  <script src="./app.js" defer></script>
+</body>
+</html>

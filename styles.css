@@ -1,0 +1,1798 @@
+/* ==========================================================================
+   Motion Klip Live — tampilan mobile-first, minimalis.
+   Ikut tema terang/gelap host Today lewat variabel --space-*.
+   Bagian: token → dasar → layout → status → tombol → ringkasan → cari/filter
+           → kartu → detail → dialog/form → skeleton/kosong.
+   ========================================================================== */
+
+/* ---------- 1. token warna & aksen ---------- */
+
+:root {
+  --mk-accent: #0d7a66;
+  --mk-accent-on: #ffffff;
+  --mk-accent-soft: #e2f3ee;
+  --mk-accent-ink: #0b5f52;
+  --mk-accent-ring: rgba(13, 122, 102, 0.2);
+  --mk-tint: #f2f5f5;
+  --mk-warn-bg: #fff1dc;
+  --mk-warn-fg: #7a3c06;
+  --mk-radius-card: 18px;
+  --mk-radius-panel: 20px;
+  --mk-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+html.dark {
+  --mk-accent: #5fd6bd;
+  --mk-accent-on: #052a22;
+  --mk-accent-soft: #12332d;
+  --mk-accent-ink: #96ead8;
+  --mk-accent-ring: rgba(95, 214, 189, 0.25);
+  --mk-tint: rgba(255, 255, 255, 0.06);
+  --mk-warn-bg: #3a2a12;
+  --mk-warn-fg: #ffd08a;
+  --mk-shadow: none;
+}
+
+/* warna status (tag) */
+:root {
+  --mk-green-bg: #dcfce7;
+  --mk-green-fg: #166534;
+  --mk-violet-bg: #ede9fe;
+  --mk-violet-fg: #5b21b6;
+  --mk-amber-bg: #fef3c7;
+  --mk-amber-fg: #92400e;
+  --mk-red-bg: #fee2e2;
+  --mk-red-fg: #991b1b;
+}
+
+html.dark {
+  --mk-green-bg: rgba(34, 197, 94, 0.16);
+  --mk-green-fg: #86efac;
+  --mk-violet-bg: rgba(139, 92, 246, 0.18);
+  --mk-violet-fg: #c4b5fd;
+  --mk-amber-bg: rgba(251, 191, 36, 0.16);
+  --mk-amber-fg: #fcd34d;
+  --mk-red-bg: rgba(248, 113, 113, 0.16);
+  --mk-red-fg: #fca5a5;
+}
+
+/* ---------- 2. dasar ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--space-bg);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial,
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+.mk-root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--space-bg);
+  color: var(--space-text);
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- 3. layout ---------- */
+
+.mk-main {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px calc(16px + var(--space-safe-right, 0px)) calc(32px + var(--space-safe-bottom, 0px))
+    calc(16px + var(--space-safe-left, 0px));
+}
+
+.mk-eyebrow {
+  margin: 0 0 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--space-text-muted);
+}
+
+/* ---------- 4. baris status & banner ---------- */
+
+.mk-statusline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 2px 2px 12px;
+  font-size: 12px;
+  color: var(--space-text-muted);
+}
+
+.mk-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--space-text-muted);
+}
+
+.mk-dot.is-live {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+
+.mk-dot.is-cache {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.16);
+}
+
+.mk-dot.is-snapshot {
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
+}
+
+.mk-status-text {
+  font-weight: 700;
+  color: var(--space-text);
+}
+
+.mk-status-time {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.mk-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--mk-warn-bg);
+  color: var(--mk-warn-fg);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.mk-banner > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.mk-banner-body {
+  min-width: 0;
+}
+
+.mk-banner-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mk-banner-btn {
+  margin-top: 7px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mk-banner-btn:disabled {
+  opacity: 0.55;
+}
+
+.mk-warn {
+  margin: 0 2px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--space-text-muted);
+}
+
+/* ---------- 5. tombol ---------- */
+
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.mk-btn:active {
+  transform: scale(0.98);
+}
+
+.mk-btn:disabled {
+  opacity: 0.55;
+}
+
+.mk-btn-primary {
+  background: var(--mk-accent);
+  color: var(--mk-accent-on);
+}
+
+.mk-btn-outline {
+  background: var(--space-surface);
+  color: var(--space-text);
+  border-color: var(--space-border);
+}
+
+.mk-btn-gap {
+  margin-top: 10px;
+}
+
+.mk-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--space-border);
+  background: var(--space-surface);
+  color: var(--space-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mk-text-btn:disabled {
+  opacity: 0.5;
+}
+
+.mk-text-btn-danger {
+  color: #b91c1c;
+  border-color: #f2b8b8;
+}
+
+html.dark .mk-text-btn-danger {
+  color: #fca5a5;
+  border-color: #6b2626;
+}
+
+.mk-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 38px;
+  margin: 0 0 8px -6px;
+  padding: 0 12px 0 5px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mk-accent-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mk-back:active {
+  background: var(--mk-accent-soft);
+}
+
+/* ---------- 6. ringkasan atas ---------- */
+
+.mk-summary {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--mk-radius-panel);
+  border: 1px solid var(--space-border);
+  background: linear-gradient(150deg, var(--mk-accent-soft), var(--space-surface) 72%);
+}
+
+.mk-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.mk-summary-grid div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mk-summary-grid span {
+  font-size: 11px;
+  color: var(--space-text-muted);
+}
+
+.mk-summary-grid b {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-summary-note {
+  margin: 12px 0 0;
+  padding-top: 11px;
+  border-top: 1px dashed var(--space-border);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--space-text-muted);
+}
+
+@media (min-width: 520px) {
+  .mk-summary-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- 7. pencarian & chip urutan ---------- */
+
+.mk-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  margin-top: 14px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--space-border);
+  background: var(--space-surface);
+  color: var(--space-text-muted);
+}
+
+.mk-search:focus-within {
+  border-color: var(--mk-accent);
+  box-shadow: 0 0 0 3px var(--mk-accent-ring);
+}
+
+.mk-search > svg {
+  flex: none;
+}
+
+.mk-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--space-text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.mk-search input::placeholder {
+  color: var(--space-text-muted);
+  opacity: 0.8;
+}
+
+.mk-search input::-webkit-search-cancel-button,
+.mk-search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.mk-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mk-tint);
+  color: var(--space-text);
+  cursor: pointer;
+}
+
+.mk-chiprow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 2px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mk-chiprow::-webkit-scrollbar {
+  display: none;
+}
+
+.mk-chip {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--space-border);
+  background: var(--space-surface);
+  color: var(--space-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mk-chip.is-active {
+  background: var(--mk-accent);
+  border-color: var(--mk-accent);
+  color: var(--mk-accent-on);
+  font-weight: 700;
+}
+
+.mk-chip-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--space-border);
+}
+
+.mk-countline {
+  margin: 12px 2px 8px;
+  font-size: 11.5px;
+  color: var(--space-text-muted);
+}
+
+.mk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- 8. kartu campaign ---------- */
+
+.mk-card {
+  display: block;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--mk-radius-card);
+  border: 1px solid var(--space-border);
+  background: var(--space-surface);
+  color: var(--space-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--mk-shadow);
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.mk-card:active {
+  border-color: var(--mk-accent);
+  transform: scale(0.995);
+}
+
+.mk-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mk-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* badge sisa budget */
+.mk-sisa {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.mk-sisa.is-ok {
+  background: var(--mk-green-bg);
+  color: var(--mk-green-fg);
+}
+
+.mk-sisa.is-mid {
+  background: var(--mk-amber-bg);
+  color: var(--mk-amber-fg);
+}
+
+.mk-sisa.is-low {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+html.dark .mk-sisa.is-low {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fdba74;
+}
+
+.mk-sisa.is-dead {
+  background: var(--mk-red-bg);
+  color: var(--mk-red-fg);
+}
+
+/* CPM / min claim / maks claim */
+.mk-specs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.mk-spec {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--mk-tint);
+}
+
+.mk-spec-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--space-text-muted);
+}
+
+.mk-spec-value {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-spec-value.is-na {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--space-text-muted);
+}
+
+.mk-card-stats {
+  display: block;
+  margin-top: 11px;
+  font-size: 12.5px;
+  color: var(--space-text-muted);
+}
+
+.mk-card-stats b {
+  color: var(--space-text);
+  font-weight: 800;
+}
+
+.mk-card-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 10px;
+  border-top: 1px solid var(--space-border);
+  font-size: 12.5px;
+}
+
+.mk-card-views {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mk-card-pot {
+  color: var(--space-text-muted);
+  text-align: right;
+}
+
+.mk-card-pot b {
+  color: var(--mk-accent-ink);
+  font-weight: 800;
+}
+
+.mk-card-pot.is-na {
+  font-size: 12px;
+}
+
+/* ---------- 9. detail campaign ---------- */
+
+.mk-detail {
+  padding-bottom: 4px;
+}
+
+.mk-hero {
+  padding: 18px 16px 16px;
+  border-radius: 22px;
+  border: 1px solid var(--space-border);
+  background: var(--space-surface);
+  box-shadow: var(--mk-shadow);
+}
+
+.mk-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mk-hero-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mk-hero-name {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.mk-pot-block {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--mk-accent-soft);
+}
+
+.mk-pot-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mk-accent-ink);
+  opacity: 0.85;
+}
+
+.mk-pot-value {
+  margin: 3px 0 0;
+  font-size: 29px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--mk-accent-ink);
+  overflow-wrap: anywhere;
+}
+
+.mk-pot-formula {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--space-text-muted);
+}
+
+.mk-pot-block.is-na {
+  background: var(--mk-tint);
+}
+
+.mk-pot-block.is-na .mk-pot-label {
+  color: var(--space-text-muted);
+}
+
+.mk-pot-value.is-na {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  color: var(--space-text);
+}
+
+.mk-pot-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--space-text-muted);
+}
+
+.mk-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.mk-kpi {
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--mk-tint);
+}
+
+.mk-kpi-label {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--space-text-muted);
+}
+
+.mk-kpi-value {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-nilai {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--space-border);
+}
+
+.mk-nilai div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mk-nilai span {
+  font-size: 11px;
+  color: var(--space-text-muted);
+}
+
+.mk-nilai b {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+/* rincian per status */
+.mk-statlist {
+  margin-top: 12px;
+  border-top: 1px solid var(--space-border);
+}
+
+.mk-statrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--space-border);
+}
+
+.mk-statrow:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.mk-statrow-main {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.mk-statrow-right {
+  font-size: 12px;
+  color: var(--space-text-muted);
+  white-space: nowrap;
+}
+
+.mk-statrow-right b {
+  color: var(--space-text);
+  font-weight: 700;
+}
+
+.mk-statrow.is-off .mk-statrow-right b {
+  color: var(--space-text-muted);
+}
+
+.mk-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.mk-tag.is-green {
+  background: var(--mk-green-bg);
+  color: var(--mk-green-fg);
+}
+
+.mk-tag.is-violet {
+  background: var(--mk-violet-bg);
+  color: var(--mk-violet-fg);
+}
+
+.mk-tag.is-amber {
+  background: var(--mk-amber-bg);
+  color: var(--mk-amber-fg);
+}
+
+.mk-tag.is-red {
+  background: var(--mk-red-bg);
+  color: var(--mk-red-fg);
+}
+
+.mk-tag.is-slate {
+  background: var(--mk-tint);
+  color: var(--space-text-muted);
+}
+
+.mk-hero-note {
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--space-text-muted);
+}
+
+/* panel info & cara hitung */
+.mk-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: var(--mk-radius-panel);
+  border: 1px solid var(--space-border);
+  background: var(--space-surface);
+  box-shadow: var(--mk-shadow);
+}
+
+.mk-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mk-panel-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mk-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  margin: 0;
+}
+
+.mk-info-item {
+  min-width: 0;
+}
+
+.mk-info-item dt {
+  margin: 0;
+  font-size: 11px;
+  color: var(--space-text-muted);
+}
+
+.mk-info-item dd {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mk-info-item dd.is-na {
+  font-weight: 500;
+  color: var(--space-text-muted);
+}
+
+.mk-note {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.mk-source {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--space-text-muted);
+}
+
+.mk-info-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--space-text);
+}
+
+.mk-info-body h4 {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.mk-info-body h4:first-child {
+  margin-top: 0;
+}
+
+.mk-info-body p {
+  margin: 0;
+  color: var(--space-text-muted);
+}
+
+.mk-info-body b {
+  color: var(--space-text);
+}
+
+.mk-info-body .mk-text-btn {
+  align-self: flex-start;
+  margin-top: 12px;
+}
+
+.mk-info-compact {
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+/* ---------- 10. dialog & form ---------- */
+
+.mk-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mk-form-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--space-text-muted);
+}
+
+.mk-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--space-border);
+  background: var(--mk-tint);
+}
+
+.mk-paste-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.mk-paste-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--space-text-muted);
+}
+
+.mk-paste .mk-input {
+  background: var(--space-surface);
+}
+
+.mk-paste-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.mk-paste-msg {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--mk-accent-ink);
+}
+
+.mk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mk-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--space-text);
+}
+
+.mk-field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mk-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--space-border);
+  background: var(--space-bg);
+  color: var(--space-text);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.mk-input::placeholder {
+  color: var(--space-text-muted);
+  opacity: 0.75;
+}
+
+.mk-input:focus {
+  border-color: var(--mk-accent);
+  box-shadow: 0 0 0 3px var(--mk-accent-ring);
+}
+
+.mk-textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+
+.mk-form-error {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--mk-warn-bg);
+  color: var(--mk-warn-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.mk-form-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--space-text-muted);
+}
+
+/* ---------- 11. skeleton, kosong, memuat ---------- */
+
+.mk-loading-text {
+  margin: 4px 2px 12px;
+  font-size: 12.5px;
+  color: var(--space-text-muted);
+}
+
+.mk-skel {
+  display: block;
+}
+
+.mk-skel-block {
+  background: var(--mk-tint);
+  border-radius: 16px;
+  animation: mk-pulse 1.4s ease-in-out infinite;
+}
+
+.mk-skel-summary {
+  height: 148px;
+  border-radius: 20px;
+}
+
+.mk-skel-line {
+  height: 34px;
+  margin-top: 12px;
+  border-radius: 999px;
+}
+
+.mk-skel-search {
+  height: 46px;
+  margin-top: 12px;
+  border-radius: 14px;
+}
+
+.mk-skel-card {
+  height: 150px;
+  margin-top: 10px;
+  border-radius: 18px;
+}
+
+@keyframes mk-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.mk-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 22px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--space-border);
+  background: var(--space-surface);
+  color: var(--space-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.mk-empty b {
+  color: var(--space-text);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.mk-empty p {
+  margin: 0;
+}
+
+.mk-empty-big {
+  gap: 8px;
+  margin-top: 8px;
+  padding: 28px 18px;
+}
+
+.mk-empty-big > svg {
+  color: var(--space-text-muted);
+}
+
+.mk-empty-sub {
+  font-size: 12.5px;
+}
+
+.mk-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* ---------- 12. gerak dikurangi ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-skel-block {
+    animation: none;
+  }
+
+  .mk-card,
+  .mk-btn {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   Motion Klip Live — PWA. Tambahan di atas styles.base.css (token mk-*).
+   Bagian: variabel tema → header app → tab → CTA pasang → submitter → footer
+           → sheet/dialog → toast → splash → gerak dikurangi.
+   ========================================================================== */
+
+/* ---------- variabel tema (diisi host di Space, di sini didefinisikan sendiri) ---------- */
+
+:root {
+  --space-bg: #f1f5f4;
+  --space-surface: #ffffff;
+  --space-text: #10201d;
+  --space-text-muted: #5c706c;
+  --space-border: #dde7e5;
+  --space-safe-top: env(safe-area-inset-top, 0px);
+  --space-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --space-safe-left: env(safe-area-inset-left, 0px);
+  --space-safe-right: env(safe-area-inset-right, 0px);
+}
+
+html.dark {
+  --space-bg: #0c1513;
+  --space-surface: #131f1c;
+  --space-text: #e7f0ee;
+  --space-text-muted: #9ab0ab;
+  --space-border: #263733;
+}
+
+html {
+  background: var(--space-bg);
+  color-scheme: light dark;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.mk-main {
+  padding-bottom: 14px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- header aplikasi ---------- */
+
+.mkl-top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding-top: var(--space-safe-top);
+  background: linear-gradient(140deg, #118c75 0%, #0c6c5d 52%, #0a564b 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 12px rgba(4, 36, 31, 0.22);
+}
+
+.mkl-top-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 9px 14px 10px;
+}
+
+.mkl-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 12px;
+}
+
+.mkl-brand:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.mkl-mark {
+  flex: none;
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.mkl-brand-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.mkl-brand-txt b {
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.mkl-brand-txt i {
+  font-style: normal;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+.mkl-brand-txt small {
+  margin-top: 1px;
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mkl-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.mkl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.mkl-icon-btn:active {
+  background: rgba(255, 255, 255, 0.28);
+  transform: scale(0.96);
+}
+
+.mkl-icon-btn:disabled {
+  opacity: 0.75;
+}
+
+.mkl-icon-btn.is-busy svg {
+  animation: mkl-spin 0.9s linear infinite;
+}
+
+@keyframes mkl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- tab CLIPPER / UGC ---------- */
+
+.mkl-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 4px;
+  border: 1px solid var(--space-border);
+  border-radius: 999px;
+  background: var(--mk-tint);
+}
+
+.mkl-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--space-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.mkl-tab span {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--space-border);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mkl-tab.is-active {
+  background: var(--space-surface);
+  color: var(--space-text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.mkl-tab.is-active span {
+  background: var(--mk-accent-soft);
+  color: var(--mk-accent-ink);
+}
+
+.mkl-list-end {
+  margin: 12px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--space-text-muted);
+}
+
+/* ---------- kartu ajakan pasang aplikasi ---------- */
+
+.mkl-install {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(13, 122, 102, 0.28);
+  border-radius: 18px;
+  background: var(--space-surface);
+  box-shadow: var(--mk-shadow);
+}
+
+.mkl-install-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mkl-install-top img {
+  flex: none;
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.mkl-install-txt {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mkl-install-txt b {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mkl-install-txt span {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--space-text-muted);
+}
+
+.mkl-install-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mk-tint);
+  color: var(--space-text-muted);
+  cursor: pointer;
+}
+
+.mkl-install-btn {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 10px;
+}
+
+/* ---------- daftar submitter (bernomor) ---------- */
+
+.mkl-panel-sub {
+  flex: none;
+  font-size: 11px;
+  color: var(--space-text-muted);
+}
+
+.mkl-people-note {
+  margin-top: 0;
+  margin-bottom: 4px;
+  color: var(--space-text-muted);
+}
+
+.mkl-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mkl-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--space-border);
+}
+
+.mkl-person:last-child {
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+.mkl-num {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--mk-tint);
+  color: var(--space-text-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.mkl-person-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mkl-person-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.mkl-person-meta {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--space-text-muted);
+}
+
+.mkl-person .mk-tag {
+  flex: none;
+}
+
+.mkl-more {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* ---------- footer ---------- */
+
+.mkl-foot {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 calc(16px + var(--space-safe-right)) calc(26px + var(--space-safe-bottom)) calc(16px + var(--space-safe-left));
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--space-text-muted);
+}
+
+.mkl-foot p {
+  margin: 0 0 4px;
+}
+
+.mkl-linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mk-accent-ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* ---------- sheet / dialog bawah ---------- */
+
+.mkl-overlay {
+  display: none;
+}
+
+.mkl-overlay.is-open {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(6, 20, 18, 0.52);
+}
+
+.mkl-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  padding: 16px 16px calc(18px + var(--space-safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px 22px 0 0;
+  background: var(--space-surface);
+  color: var(--space-text);
+  box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.28);
+  animation: mkl-up 0.18s ease-out;
+}
+
+@media (min-width: 640px) {
+  .mkl-overlay.is-open {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .mkl-sheet {
+    padding-bottom: 18px;
+    border-radius: 22px;
+  }
+}
+
+@keyframes mkl-up {
+  from {
+    opacity: 0.6;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mkl-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mkl-sheet-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mkl-sheet-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mk-tint);
+  color: var(--space-text);
+  cursor: pointer;
+}
+
+.mkl-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.mkl-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 4px;
+  padding-left: 20px;
+  color: var(--space-text-muted);
+}
+
+.mkl-steps b {
+  color: var(--space-text);
+}
+
+html.mkl-lock,
+html.mkl-lock body {
+  overflow: hidden;
+}
+
+/* ---------- toast ---------- */
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + var(--space-safe-bottom));
+  z-index: 60;
+  max-width: calc(100% - 32px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #10201d;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 20px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#toast.is-show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+html.dark #toast {
+  background: #e7f0ee;
+  color: #10201d;
+}
+
+/* ---------- splash sebelum app siap ---------- */
+
+.mkl-boot {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(155deg, #118c75 0%, #0c6c5d 50%, #0a564b 100%);
+  color: #ffffff;
+}
+
+.mkl-boot img {
+  display: block;
+  width: 84px;
+  height: 84px;
+  border-radius: 22px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+}
+
+.mkl-boot b {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.mkl-boot span {
+  font-size: 12.5px;
+  opacity: 0.82;
+}
+
+body.mkl-booting {
+  background: #0c6c5d;
+}
+
+/* ---------- gerak dikurangi ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .mkl-sheet,
+  .mkl-icon-btn.is-busy svg {
+    animation: none;
+  }
+
+  .mk-card,
+  .mk-btn,
+  .mkl-icon-btn,
+  #toast {
+    transition: none;
+  }
+}

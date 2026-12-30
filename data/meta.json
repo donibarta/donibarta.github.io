@@ -1,0 +1,41 @@
+{
+  "catatan": "Info campaign (CPM, tarif, min/maks claim, dll) dari announcement Discord Motion Klip. Yang belum diketahui ditulis null, jangan dikarang. Diperbarui 30 Des 2026 08.55 WIB dari data Motion Klip Live.",
+  "campaigns": {
+    "Genshin Impact x Windah": {
+      "cpm": 6000,
+      "tarif": "Rp30.000 per 5.000 views",
+      "minClaim": 5000,
+      "maxClaim": 500000,
+      "platform": "TikTok · Instagram · YouTube",
+      "kategori": "Gaming",
+      "pembayaran": "Gopay & DANA",
+      "deadline": null,
+      "catatan": "Batas min & maks claim dihitung per video.",
+      "sumber": "Announcement Discord Motion Klip (dicatat 30 Des 2026)"
+    },
+    "Velixir 4 Kage": {
+      "cpm": 8000,
+      "tarif": null,
+      "minClaim": 3000,
+      "maxClaim": 300000,
+      "platform": null,
+      "kategori": null,
+      "pembayaran": null,
+      "deadline": null,
+      "catatan": null,
+      "sumber": "Dari Doni, 30 Des 2026 (belum dicek ulang ke announcement Discord)"
+    },
+    "Windah x Beanspot x Alfamart": {
+      "cpm": 6000,
+      "tarif": null,
+      "minClaim": 4000,
+      "maxClaim": 300000,
+      "platform": null,
+      "kategori": null,
+      "pembayaran": null,
+      "deadline": null,
+      "catatan": null,
+      "sumber": "Diisi lewat Motion Klip Live, 30 Des 2026"
+    }
+  }
+}
